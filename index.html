@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FileFlow — Simple, private file tools</title>
+    <meta name="description" content="Simple file tools that run locally in your browser. Merge or split PDFs, convert images, compress, resize, text to PDF, and build resumes.">
+    <meta name="theme-color" content="#0d0e10" id="themeColorMeta">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Crect width='24' height='24' rx='6' fill='%23111214'/%3E%3Cpath d='M7 4.5h7.2L19 9.3v10.2H7V4.5Z' stroke='white' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M14 4.5v5h5' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <script>
+        (() => {
+            try {
+                const saved = localStorage.getItem("fileflow-theme");
+                // Default to dark theme as requested by user
+                const dark = saved ? saved === "dark" : true;
+                if (dark) document.documentElement.classList.add("dark");
+                
+                const savedLang = localStorage.getItem("fileflow-lang");
+                if (savedLang === "ar") {
+                    document.documentElement.setAttribute("dir", "rtl");
+                    document.documentElement.setAttribute("lang", "ar");
+                } else {
+                    document.documentElement.setAttribute("dir", "ltr");
+                    document.documentElement.setAttribute("lang", "en");
+                }
+            } catch (_) {}
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Inter:wght@400;500;600;700;800;900&family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- Core PDF and Zip engines -->
+    <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="vendor/jszip.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+    <!-- jsPDF & html2canvas for document & CV rendering -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Firebase SDK (Compat for seamless browser execution) -->
+    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+</head>
+<body>
+
+<!-- DEDICATED FULL-SCREEN LOGIN GATE (REQUIRED BEFORE ACCESSING THE SITE) -->
+<div id="authPage" class="auth-page-wrap">
+    <header class="auth-page-header">
+        <div class="brand">
+            <span class="brand-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                    <path d="M14 3.75v5h5M10 13h6M10 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </span>
+            <span>FileFlow</span>
+        </div>
+
+        <nav class="nav" style="display:flex; align-items:center; gap:8px;">
+            <!-- Language Switcher Button (EN / AR) -->
+            <button type="button" id="authLangBtn" class="lang-btn" aria-label="Switch Language" title="Switch Language">
+                <span id="authLangLabel">AR</span>
+            </button>
+
+            <!-- Theme Switcher Button -->
+            <button type="button" id="authThemeBtn" class="icon-btn" aria-label="Toggle dark/light mode" title="Toggle dark/light mode">
+                <span id="authThemeIcon" aria-hidden="true"></span>
+            </button>
+        </nav>
+    </header>
+
+    <main class="auth-page-main">
+        <div class="auth-page-card">
+            <!-- Dynamic Alert Box for Auth Messages -->
+            <div id="authAlert" class="auth-alert hidden">
+                <span id="authAlertIcon">ℹ️</span>
+                <span id="authAlertText"></span>
+            </div>
+
+            <!-- VIEW 1: SIGN IN -->
+            <div id="authViewLogin" class="auth-view">
+                <span class="eyebrow" data-i18n="heroEyebrow">PRIVATE · FAST · SIMPLE</span>
+                <h1 data-i18n="authTitle">Sign in to FileFlow</h1>
+                <p data-i18n="authSub">Access your private file tools and document editors directly in your browser.</p>
+
+                <div style="margin-top: 18px;">
+                    <!-- Google Sign In Button -->
+                    <button class="auth-google-btn" id="authPageGoogleBtn" type="button">
+                        <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+                        <span data-i18n="authGoogle">Continue with Google</span>
+                    </button>
+
+                    <div class="auth-divider">
+                        <span></span>
+                        <span data-i18n="authOr">OR</span>
+                        <span></span>
+                    </div>
+
+                    <!-- Email & Password Form -->
+                    <form id="authLoginForm" style="display:flex; flex-direction:column; gap:12px;">
+                        <div class="field">
+                            <label for="authLoginEmail" data-i18n="authEmail">Email Address</label>
+                            <input id="authLoginEmail" type="email" required placeholder="name@example.com">
+                        </div>
+                        <div class="field">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <label for="authLoginPassword" style="margin-bottom:0;" data-i18n="authPass">Password</label>
+                                <button type="button" id="authForgotSwitchBtn" class="auth-link-btn" data-i18n="authForgot">Forgot password?</button>
+                            </div>
+                            <div class="input-password-wrap">
+                                <input id="authLoginPassword" type="password" required minlength="8" placeholder="••••••••">
+                                <button type="button" class="pwd-toggle-btn" data-target="authLoginPassword" aria-label="Toggle password visibility">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <button class="auth-submit-btn" id="authLoginSubmitBtn" type="submit">
+                            <span data-i18n="authSubmit">Sign In</span>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                        </button>
+                    </form>
+
+                    <div class="auth-toggle-mode">
+                        <span data-i18n="authNoAccount">Don't have an account?</span>
+                        <button type="button" id="authRegisterSwitchBtn" data-i18n="authRegisterBtn">Create Account</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW 2: REGISTER -->
+            <div id="authViewRegister" class="auth-view hidden">
+                <span class="eyebrow" data-i18n="authRegisterTitle">ACCOUNT REGISTRATION</span>
+                <h1 data-i18n="authRegisterTitle">Create your Account</h1>
+                <p data-i18n="authRegisterSub">Sign up to access all PDF, image tools and document editors.</p>
+
+                <form id="authRegisterForm" style="display:flex; flex-direction:column; gap:12px; margin-top:18px;">
+                    <div class="field">
+                        <label for="authRegName" data-i18n="authRegName">Your Name</label>
+                        <input id="authRegName" type="text" required placeholder="Your Name">
+                    </div>
+                    <div class="field">
+                        <label for="authRegEmail" data-i18n="authEmail">Email Address</label>
+                        <input id="authRegEmail" type="email" required placeholder="name@example.com">
+                    </div>
+                    <div class="field">
+                        <label for="authRegPassword" data-i18n="authPass">Password</label>
+                        <div class="input-password-wrap">
+                            <input id="authRegPassword" type="password" required minlength="8" placeholder="At least 8 characters">
+                            <button type="button" class="pwd-toggle-btn" data-target="authRegPassword" aria-label="Toggle password visibility">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <button class="auth-submit-btn" id="authRegisterSubmitBtn" type="submit">
+                        <span data-i18n="authRegisterBtn">Create Account</span>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                    </button>
+                </form>
+
+                <div class="auth-toggle-mode">
+                    <span data-i18n="authHasAccount">Already have an account?</span>
+                    <button type="button" id="authLoginSwitchBtn" data-i18n="authSignInLink">Sign In</button>
+                </div>
+            </div>
+
+            <!-- VIEW 3: FORGOT PASSWORD -->
+            <div id="authViewForgot" class="auth-view hidden">
+                <span class="eyebrow" data-i18n="authResetLabel">PASSWORD RECOVERY</span>
+                <h1 data-i18n="authResetTitle">Reset Password</h1>
+                <p data-i18n="authResetSub">Enter your registered email address and we'll send a password reset link directly to your inbox.</p>
+
+                <form id="authForgotForm" style="display:flex; flex-direction:column; gap:12px; margin-top:18px;">
+                    <div class="field">
+                        <label for="authForgotEmail" data-i18n="authEmail">Email Address</label>
+                        <input id="authForgotEmail" type="email" required placeholder="name@example.com">
+                    </div>
+                    <button class="auth-submit-btn" id="authForgotSubmitBtn" type="submit">
+                        <span data-i18n="authSendReset">Send Password Reset Link</span>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                    </button>
+                </form>
+
+                <div class="auth-toggle-mode">
+                    <button type="button" id="authBackToLoginBtn" data-i18n="authBackLogin">&larr; Back to Sign In</button>
+                </div>
+            </div>
+
+            <div class="auth-notice">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <span data-i18n="privacyTitle">Your files stay on your device · 100% Client-Side</span>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- MAIN FILEFLOW APPLICATION (SHOWN AFTER SUCCESSFUL LOGIN) -->
+<div class="app hidden" id="mainApp">
+
+    <header class="header">
+        <button class="brand" id="brandBtn" type="button" aria-label="Back to top">
+            <span class="brand-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                    <path d="M14 3.75v5h5M10 13h6M10 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </span>
+            <span id="brandName">FileFlow</span>
+        </button>
+
+        <nav class="nav" aria-label="Main navigation">
+            <!-- Desktop Navigation Links -->
+            <div class="nav-desktop-links">
+                <button class="nav-link" id="savedFilesNavBtn" type="button">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                    <span data-i18n="navSavedFiles">Saved Files</span>
+                </button>
+                <button class="nav-link" id="contactBtn" type="button" data-i18n="navContact">Contact</button>
+                <button class="nav-link" type="button" id="aboutBtn" data-i18n="navAbout">About</button>
+                
+                <!-- Admin Dashboard button (shown when logged in as ibraimbdo11) -->
+                <button class="admin-btn hidden" id="adminNavBtn" type="button" aria-label="Admin Dashboard" title="Admin Dashboard">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="9" rx="1.5"/>
+                        <rect x="14" y="3" width="7" height="5" rx="1.5"/>
+                        <rect x="14" y="12" width="7" height="9" rx="1.5"/>
+                        <rect x="3" y="16" width="7" height="5" rx="1.5"/>
+                    </svg>
+                    <span data-i18n="navAdmin">Dashboard</span>
+                </button>
+
+                <!-- User Auth Chip (Clickable for Profile Settings) -->
+                <div id="userContainer" style="display:inline-flex; align-items:center; margin: 0 4px;">
+                    <div class="user-chip" id="userChip" role="button" tabindex="0" title="Profile Settings / إعدادات الحساب" style="cursor:pointer;">
+                        <span class="user-avatar" id="userAvatar">U</span>
+                        <span id="userNameDisplay">User</span>
+                        <button class="logout-btn" id="logoutBtn" type="button" title="Sign Out" aria-label="Sign Out">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Always-visible Language Switcher Button (EN / AR) -->
+            <button type="button" id="langBtn" class="lang-btn" aria-label="Switch Language" title="Switch Language">
+                <span id="langLabel">AR</span>
+            </button>
+
+            <!-- Always-visible Theme Switcher Button -->
+            <button type="button" id="themeBtn" class="icon-btn" aria-label="Toggle dark/light mode" title="Toggle dark/light mode">
+                <span id="themeIcon" aria-hidden="true"></span>
+            </button>
+
+            <!-- Mobile Hamburger Menu Button (3 lines) -->
+            <button type="button" id="mobileMenuBtn" class="mobile-menu-toggle" aria-label="Open Navigation Menu" title="Menu">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="4" y1="6" x2="20" y2="6"/>
+                    <line x1="4" y1="12" x2="20" y2="12"/>
+                    <line x1="4" y1="18" x2="20" y2="18"/>
+                </svg>
+            </button>
+        </nav>
+    </header>
+
+    <!-- Mobile Drawer Navigation (Slide-in / Dropdown menu with ordered items) -->
+    <div id="mobileDrawerBackdrop" class="mobile-drawer-backdrop hidden"></div>
+    <aside id="mobileDrawer" class="mobile-drawer hidden" aria-label="Mobile Navigation Menu">
+        <div class="mobile-drawer-header">
+            <div class="brand">
+                <span class="brand-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                        <path d="M14 3.75v5h5M10 13h6M10 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </span>
+                <span>FileFlow</span>
+            </div>
+            <button id="closeMobileDrawerBtn" type="button" class="drawer-close-btn" aria-label="Close menu">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg>
+            </button>
+        </div>
+
+        <nav class="mobile-drawer-nav">
+            <!-- 1. Profile / Account Settings -->
+            <button type="button" id="mobileNavProfileBtn" class="mobile-menu-link">
+                <div class="user-avatar" id="mobileUserAvatar" style="width:26px; height:26px; font-size:12px;">U</div>
+                <div style="display:flex; flex-direction:column; text-align:start;">
+                    <strong id="mobileUserNameDisplay" style="font-size:13.5px;">User Profile</strong>
+                    <small style="color:var(--muted); font-size:11px;" data-i18n="sectionProfile">Account Settings</small>
+                </div>
+            </button>
+
+            <!-- 2. Admin Dashboard (if admin) -->
+            <button type="button" id="mobileNavAdminBtn" class="mobile-menu-link hidden">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+                <span data-i18n="navAdmin">Control Panel</span>
+            </button>
+
+            <!-- 3. Saved Files -->
+            <button type="button" id="mobileNavSavedFilesBtn" class="mobile-menu-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span data-i18n="navSavedFiles">Saved Files</span>
+            </button>
+
+            <!-- 4. Contact -->
+            <button type="button" id="mobileNavContactBtn" class="mobile-menu-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                <span data-i18n="navContact">Contact</span>
+            </button>
+
+            <!-- 5. About -->
+            <button type="button" id="mobileNavAboutBtn" class="mobile-menu-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span data-i18n="navAbout">About</span>
+            </button>
+
+            <div style="flex-grow:1; min-height:20px;"></div>
+
+            <!-- Bottom: Sign In / Sign Out Button (at the bottom of mobile menu) -->
+            <button type="button" id="mobileNavLogoutBtn" class="mobile-menu-link logout-link" style="color:var(--danger); border-top:1px solid var(--border); margin-top:auto; padding-top:14px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                <span data-i18n="authSignOut">Sign Out</span>
+            </button>
+        </nav>
+    </aside>
+
+    <main id="top">
+        <section class="hero">
+            <span class="eyebrow reveal" style="--d:0" data-i18n="heroEyebrow">PRIVATE · FAST · SIMPLE</span>
+            <h1 class="reveal" style="--d:1" data-i18n="heroTitle">Simple tools for <span data-i18n="heroTitleAccent">every file.</span></h1>
+            <p class="reveal" style="--d:2" data-i18n="heroSubtitle">Compress, resize, convert, create PDFs and resumes directly in your browser. No uploads, no account required, completely private.</p>
+            <div class="hero-pills reveal" style="--d:3" aria-label="FileFlow benefits">
+                <span><span class="pill-dot"></span><span data-i18n="pillNoUpload">No upload</span></span>
+                <span><span class="pill-dot"></span><span data-i18n="pillRunsLocally">Runs locally</span></span>
+                <span><span class="pill-dot"></span><span data-i18n="pillPrivate">100% Private</span></span>
+            </div>
+        </section>
+
+        <section class="tools-section" aria-labelledby="toolsTitle">
+            <div class="section-head">
+                <div>
+                    <span class="section-label" data-i18n="sectionTools">TOOLS</span>
+                    <h2 id="toolsTitle" data-i18n="toolsHeading">What do you need to do?</h2>
+                </div>
+                <button class="clear-btn" id="clearBtn" type="button" disabled>
+                    <span class="btn-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M5 7h14M9 7V4.5h6V7M8 10v7M12 10v7M16 10v7M6.5 7 7.4 19h9.2l.9-12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span data-i18n="clear">Clear</span>
+                </button>
+            </div>
+
+            <!-- Categories Tabs -->
+            <div class="categories-nav" id="categoriesNav">
+                <button class="cat-pill active" data-category="all" type="button">
+                    <span data-i18n="catAll">All Tools</span>
+                    <span class="cat-badge">8</span>
+                </button>
+                <button class="cat-pill" data-category="pdf" type="button">
+                    <span data-i18n="catPdf">PDF Tools</span>
+                    <span class="cat-badge">4</span>
+                </button>
+                <button class="cat-pill" data-category="image" type="button">
+                    <span data-i18n="catImage">Image Tools</span>
+                    <span class="cat-badge">3</span>
+                </button>
+                <button class="cat-pill" data-category="create" type="button">
+                    <span data-i18n="catCreate">Creation &amp; Docs</span>
+                    <span class="cat-badge">2</span>
+                </button>
+            </div>
+
+            <div class="tool-grid" id="toolGrid">
+                <!-- 1. Merge PDF -->
+                <button class="tool-card" data-tool="merge-pdf" data-category="pdf" type="button" aria-pressed="false" style="--i:0">
+                    <span class="tool-icon pdf" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.75v5h5M12 11.5v6M9 14.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span>
+                        <strong data-i18n="toolMergeTitle">Merge PDF</strong>
+                        <small data-i18n="toolMergeDesc">Combine multiple PDFs into one</small>
+                    </span>
+                    <span class="tool-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                </button>
+
+                <!-- 2. Split PDF -->
+                <button class="tool-card" data-tool="split-pdf" data-category="pdf" type="button" aria-pressed="false" style="--i:1">
+                    <span class="tool-icon pdf" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M4 4.5h6.2L14 8.3v11.2H4V4.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 8.5h4v11H12" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 14 3-3M12 14l-3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    </span>
+                    <span>
+                        <strong data-i18n="toolSplitTitle">Split PDF</strong>
+                        <small data-i18n="toolSplitDesc">Save pages separately or pick specific ones</small>
+                    </span>
+                    <span class="tool-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                </button>
+
+                <!-- 3. Images to PDF -->
+                <button class="tool-card" data-tool="images-pdf" data-category="pdf" type="button" aria-pressed="false" style="--i:2">
+                    <span class="tool-icon image" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="12" height="14" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="m7 15 3-3 2.3 2.3 1.7-1.8 2 2.1M8 9.2h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 3.5h9.2A2.8 2.8 0 0 1 20 6.3v10.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    </span>
+                    <span>
+                        <strong data-i18n="toolImagesPdfTitle">Images to PDF</strong>
+                        <small data-i18n="toolImagesPdfDesc">Turn multiple images into a single PDF</small>
+                    </span>
+                    <span class="tool-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                </button>
+
+                <!-- 4. Text to PDF (NEW) -->
+                <button class="tool-card" data-tool="text-pdf" data-category="create pdf" type="button" aria-pressed="false" style="--i:3">
+                    <span class="tool-icon create" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.75v5h5M10 12h5M10 15h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span>
+                        <strong data-i18n="toolTextPdfTitle">Text &rarr; PDF</strong>
+                        <small data-i18n="toolTextPdfDesc">Write or paste text, format &amp; export clean PDF</small>
+                    </span>
+                    <span class="tool-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                </button>
+
+                <!-- 5. CV / Resume Builder (NEW) -->
+                <button class="tool-card" data-tool="cv-builder" data-category="create" type="button" aria-pressed="false" style="--i:4">
+                    <span class="tool-icon create" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="1.8"/><polyline points="16 11 18 13 22 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span>
+                        <strong data-i18n="toolCvBuilderTitle">CV / Resume Builder</strong>
+                        <small data-i18n="toolCvBuilderDesc">Build professional resume with clean templates</small>
+                    </span>
+                    <span class="tool-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                </button>
+
+                <!-- 6. Convert Image Format -->
+                <button class="tool-card" data-tool="convert-images" data-category="image" type="button" aria-pressed="false" style="--i:5">
+                    <span class="tool-icon image" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="5" width="12" height="14" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="m7 15 3-3 2.3 2.3 1.7-1.8 2 2.1M8 9.2h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 3.5h9.2A2.8 2.8 0 0 1 20 6.3v10.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    </span>
+                    <span>
+                        <strong data-i18n="toolConvertTitle">Convert Image Format</strong>
+                        <small data-i18n="toolConvertDesc">Convert to JPG, PNG or WebP</small>
+                    </span>
+                    <span class="tool-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                </button>
+
+                <!-- 7. Compress Images -->
+                <button class="tool-card" data-tool="compress-images" data-category="image" type="button" aria-pressed="false" style="--i:6">
+                    <span class="tool-icon image" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="m9 4-5 5M4 4v5h5M15 20l5-5M20 20v-5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="7" y="7" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.8"/></svg>
+                    </span>
+                    <span>
+                        <strong data-i18n="toolCompressTitle">Compress &amp; Quality</strong>
+                        <small data-i18n="toolCompressDesc">Reduce file size while preserving quality</small>
+                    </span>
+                    <span class="tool-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                </button>
+
+                <!-- 8. Resize Images -->
+                <button class="tool-card" data-tool="resize-images" data-category="image" type="button" aria-pressed="false" style="--i:7">
+                    <span class="tool-icon image" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M5 8V6.5A1.5 1.5 0 0 1 6.5 5H8M16 5h1.5A1.5 1.5 0 0 1 19 6.5V8M19 16v1.5a1.5 1.5 0 0 1-1.5 1.5H16M8 19H6.5A1.5 1.5 0 0 1 5 17.5V16M8 12h8M12 8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                    <span>
+                        <strong data-i18n="toolResizeTitle">Resize Images</strong>
+                        <small data-i18n="toolResizeDesc">Adjust dimensions with custom aspect ratio</small>
+                    </span>
+                    <span class="tool-arrow" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    </span>
+                </button>
+            </div>
+        </section>
+
+
+        <!-- Workspace Section (Hidden by default until a tool is selected) -->
+        <section class="workspace hidden" id="workspace" aria-labelledby="workspaceTitle">
+            <div class="workspace-card">
+                <div class="workspace-head">
+                    <div>
+                        <span class="section-label" data-i18n="sectionWorkspace">WORKSPACE</span>
+                        <h2 id="workspaceTitle"><span id="toolTitle"></span></h2>
+                    </div>
+                    <span class="file-count" id="fileCount">0 files</span>
+                </div>
+
+                <input id="fileInput" type="file" hidden>
+
+                <!-- File Drop Zone (Standard Tools) -->
+                <div class="drop-zone" id="dropZone" tabindex="0" role="button" aria-label="Choose files">
+                    <div class="drop-icon" aria-hidden="true">
+                        <span id="dropIcon">
+                            <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.75v5h5M12 11.5v6M9 14.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span>
+                    </div>
+                    <h3 id="dropTitle">Drop your PDF files here</h3>
+                    <p id="dropText">Add two or more PDFs to combine them</p>
+                    <button class="browse-btn" id="browseBtn" type="button">
+                        <span class="btn-icon" id="browseIcon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.75v5h5M12 11.5v6M9 14.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </span>
+                        <span data-i18n="chooseFiles">Choose files</span>
+                    </button>
+                </div>
+
+                <!-- File List Container -->
+                <div class="file-list hidden" id="fileList"></div>
+
+                <!-- Page Picker for Split PDF -->
+                <div class="page-picker hidden" id="pagePicker">
+                    <div class="page-picker-head">
+                        <span data-i18n="pagePickerHelp">Tap a page to select it. Tap 🔍 to preview larger. Leave none selected to save all pages.</span>
+                        <button type="button" class="page-picker-clear hidden" id="pagePickerClear" data-i18n="clearSelection">Clear selection</button>
+                    </div>
+                    <div class="page-picker-grid" id="pagePickerGrid"></div>
+                </div>
+
+                <!-- Page Preview Modal for Split PDF -->
+                <div class="page-preview-overlay hidden" id="pagePreviewOverlay">
+                    <div class="page-preview-box">
+                        <button type="button" class="page-preview-close" id="pagePreviewClose" aria-label="Close preview" title="Close preview">&times;</button>
+                        <span class="page-preview-label" id="pagePreviewLabel"></span>
+                        <div class="page-preview-canvas-wrap" id="pagePreviewCanvasWrap"></div>
+                        <div class="page-preview-nav">
+                            <button type="button" class="page-preview-nav-btn" id="pagePreviewPrev" aria-label="Show previous page">&larr; Previous page</button>
+                            <button type="button" class="page-preview-nav-btn" id="pagePreviewNext" aria-label="Show next page">Next page &rarr;</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 1. Text to PDF View (Unified Rich Document Editor) -->
+                <div class="rich-pdf-container hidden" id="textPdfView">
+                    <!-- Top Toolbar & Live Document Metrics -->
+                    <div class="rich-pdf-topbar">
+                        <div class="rich-toolbar">
+                            <!-- Block Format Dropdown -->
+                            <div class="toolbar-group">
+                                <select class="tb-select" id="richBlockFormat" title="Format">
+                                    <option value="p">Paragraph</option>
+                                    <option value="h1">Heading 1</option>
+                                    <option value="h2">Heading 2</option>
+                                    <option value="h3">Heading 3</option>
+                                </select>
+                                <select class="tb-select" id="richFontFamily" title="Font">
+                                    <option value="'Cairo', sans-serif">Cairo (Arabic / Latin)</option>
+                                    <option value="'Inter', sans-serif">Inter Sans</option>
+                                    <option value="Georgia, serif">Serif (Editorial)</option>
+                                    <option value="'Courier New', monospace">Monospace</option>
+                                </select>
+                                <select class="tb-select" id="richFontSize" title="Font Size">
+                                    <option value="3">12 pt (Normal)</option>
+                                    <option value="2">10 pt (Small)</option>
+                                    <option value="4">14 pt (Medium)</option>
+                                    <option value="5">18 pt (Large)</option>
+                                    <option value="6">24 pt (Title)</option>
+                                    <option value="7">32 pt (Display)</option>
+                                </select>
+                            </div>
+
+                            <!-- Inline Styles -->
+                            <div class="toolbar-group">
+                                <button class="tb-btn" id="richBold" type="button" title="Bold"><strong>B</strong></button>
+                                <button class="tb-btn" id="richItalic" type="button" title="Italic"><em>I</em></button>
+                                <button class="tb-btn" id="richUnderline" type="button" title="Underline"><u>U</u></button>
+                                <button class="tb-btn" id="richStrike" type="button" title="Strikethrough"><s>S</s></button>
+                                <label class="tb-color-picker-label" title="Text Color">
+                                    <span class="color-indicator" id="textColorIndicator">A</span>
+                                    <input type="color" id="richTextColor" value="#111214">
+                                </label>
+                            </div>
+
+                            <!-- Alignment -->
+                            <div class="toolbar-group">
+                                <button class="tb-btn active" id="richAlignLeft" type="button" title="Align Left">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="17" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="17" y1="18" x2="3" y2="18"/></svg>
+                                </button>
+                                <button class="tb-btn" id="richAlignCenter" type="button" title="Align Center">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="10" x2="6" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="18" y1="18" x2="6" y2="18"/></svg>
+                                </button>
+                                <button class="tb-btn" id="richAlignRight" type="button" title="Align Right">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="21" y1="10" x2="7" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="21" y1="18" x2="7" y2="18"/></svg>
+                                </button>
+                                <button class="tb-btn" id="richAlignJustify" type="button" title="Justify">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="21" y1="10" x2="3" y2="10"/><line x1="21" y1="6" x2="3" y2="6"/><line x1="21" y1="14" x2="3" y2="14"/><line x1="21" y1="18" x2="3" y2="18"/></svg>
+                                </button>
+                            </div>
+
+                            <!-- Lists & Extras -->
+                            <div class="toolbar-group">
+                                <button class="tb-btn" id="richListUl" type="button" title="Bullet List">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                                </button>
+                                <button class="tb-btn" id="richListOl" type="button" title="Numbered List">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/></svg>
+                                </button>
+                                <button class="tb-btn" id="richHr" type="button" title="Divider Line">―</button>
+                                <button class="tb-btn" id="richClearFormat" type="button" title="Clear Formatting">✕</button>
+                            </div>
+                        </div>
+
+                        <!-- Accurate Document Size Badge -->
+                        <div class="doc-size-badge" id="docLiveSizeBadge" title="Calculated based on document payload">
+                            <span class="live-pulse-dot"></span>
+                            <span data-i18n="docLiveSize">File Size:</span>
+                            <strong id="docLiveSizeVal">2.4 KB</strong>
+                        </div>
+                    </div>
+
+                    <!-- Single unified A4 Paper Document Canvas -->
+                    <div class="rich-paper-stage">
+                        <div class="rich-paper-sheet" id="richDocSheet">
+                            <div class="rich-doc-editable" id="richDocCanvas" contenteditable="true" spellcheck="true">
+                                <h1 style="margin-bottom: 12px; font-size: 24px; font-weight: 800; border-bottom: 2px solid var(--border); padding-bottom: 8px;">مستند رسمي / Official Document</h1>
+                                <p style="line-height: 1.7; margin-bottom: 12px;">اكتب نصك هنا بحرية تامة. يمكنك تحديد <strong>أي كلمة بمفردها</strong> لتغيير حجمها أو جعلها عريضة أو تغيير لونها من شريط الأدوات بالأعلى.</p>
+                                <ul style="margin-bottom: 12px; padding-inline-start: 24px; line-height: 1.7;">
+                                    <li>معالجة محلية وسريعة 100% داخل المتصفح.</li>
+                                    <li>تصدير فوري ومباشر إلى ملف PDF عالي الجودة بنقرة واحدة.</li>
+                                </ul>
+                                <p style="line-height: 1.7;">You can write and format anything here. All styling applies only to selected text.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. CV / Resume Builder View (NEW) -->
+                <div class="hidden" id="cvBuilderView">
+                    <div class="cv-controls-bar">
+                        <div class="cv-template-select">
+                            <span class="section-label" data-i18n="cvTemplate">TEMPLATE:</span>
+                            <button class="cv-template-btn active" data-cv-template="modern" type="button">Modern</button>
+                            <button class="cv-template-btn" data-cv-template="executive" type="button">Executive</button>
+                            <button class="cv-template-btn" data-cv-template="creative" type="button">Creative</button>
+                        </div>
+
+                        <div class="cv-color-dots">
+                            <span class="section-label" data-i18n="cvColor">ACCENT:</span>
+                            <button class="cv-color-dot active" data-color="#111214" style="background:#111214;" type="button" title="Onyx Black"></button>
+                            <button class="cv-color-dot" data-color="#1e3a8a" style="background:#1e3a8a;" type="button" title="Royal Blue"></button>
+                            <button class="cv-color-dot" data-color="#047857" style="background:#047857;" type="button" title="Emerald Green"></button>
+                            <button class="cv-color-dot" data-color="#6b21a8" style="background:#6b21a8;" type="button" title="Deep Purple"></button>
+                            <button class="cv-color-dot" data-color="#991b1b" style="background:#991b1b;" type="button" title="Crimson Red"></button>
+                        </div>
+
+                        <div class="cv-action-btns">
+                            <button class="cv-action-btn" id="cvSampleBtn" type="button">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                <span data-i18n="cvLoadSample">Sample Data</span>
+                            </button>
+                            <button class="cv-action-btn" id="cvSaveAccountBtn" type="button">
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                                <span data-i18n="cvSaveBtn">Save CV</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="cv-builder-container">
+                        <!-- Left: Form Sections -->
+                        <div class="cv-sections-accordion" id="cvSectionsAccordion">
+                            
+                            <!-- Section: Personal Info -->
+                            <div class="cv-section-card open">
+                                <div class="cv-section-head">
+                                    <span class="head-title">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/></svg>
+                                        <span data-i18n="cvSecPersonal">Personal Information</span>
+                                    </span>
+                                    <span class="toggle-icon">&blacktriangledown;</span>
+                                </div>
+                                <div class="cv-section-body">
+                                    <div class="cv-input-grid">
+                                        <div class="field">
+                                            <label data-i18n="cvFullName">Full Name</label>
+                                            <input id="cvName" type="text" placeholder="e.g. Alex Morgan">
+                                        </div>
+                                        <div class="field">
+                                            <label data-i18n="cvJobTitle">Job Title</label>
+                                            <input id="cvTitle" type="text" placeholder="e.g. Senior Software Engineer">
+                                        </div>
+                                        <div class="field">
+                                            <label data-i18n="cvEmail">Email</label>
+                                            <input id="cvEmail" type="email" placeholder="e.g. alex@example.com">
+                                        </div>
+                                        <div class="field">
+                                            <label data-i18n="cvPhone">Phone</label>
+                                            <input id="cvPhone" type="text" placeholder="e.g. +20 100 000 0000">
+                                        </div>
+                                        <div class="field">
+                                            <label data-i18n="cvLocation">Location</label>
+                                            <input id="cvLocation" type="text" placeholder="e.g. Cairo, Egypt">
+                                        </div>
+                                        <div class="field">
+                                            <label data-i18n="cvWebsite">Website / LinkedIn</label>
+                                            <input id="cvWebsite" type="text" placeholder="e.g. linkedin.com/in/alex">
+                                        </div>
+                                        <div class="field cv-input-full">
+                                            <label data-i18n="cvSummary">Professional Summary / About</label>
+                                            <textarea id="cvSummary" class="text-pdf-textarea" style="min-height:90px;" placeholder="Brief overview of your experience and career goals..."></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Section: Work Experience -->
+                            <div class="cv-section-card open">
+                                <div class="cv-section-head">
+                                    <span class="head-title">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
+                                        <span data-i18n="cvSecExperience">Work Experience</span>
+                                    </span>
+                                    <span class="toggle-icon">&blacktriangledown;</span>
+                                </div>
+                                <div class="cv-section-body">
+                                    <div id="cvExperienceList" style="display:flex; flex-direction:column; gap:10px;"></div>
+                                    <button class="cv-add-item-btn" id="cvAddExpBtn" type="button">
+                                        <span>+</span> <span data-i18n="cvAddExperience">Add Experience</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Section: Education -->
+                            <div class="cv-section-card">
+                                <div class="cv-section-head">
+                                    <span class="head-title">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                                        <span data-i18n="cvSecEducation">Education</span>
+                                    </span>
+                                    <span class="toggle-icon">&blacktriangledown;</span>
+                                </div>
+                                <div class="cv-section-body">
+                                    <div id="cvEducationList" style="display:flex; flex-direction:column; gap:10px;"></div>
+                                    <button class="cv-add-item-btn" id="cvAddEduBtn" type="button">
+                                        <span>+</span> <span data-i18n="cvAddEducation">Add Education</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Section: Skills -->
+                            <div class="cv-section-card">
+                                <div class="cv-section-head">
+                                    <span class="head-title">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                                        <span data-i18n="cvSecSkills">Skills</span>
+                                    </span>
+                                    <span class="toggle-icon">&blacktriangledown;</span>
+                                </div>
+                                <div class="cv-section-body">
+                                    <div class="field">
+                                        <label data-i18n="cvSkillsLabel">Skills (comma separated)</label>
+                                        <input id="cvSkillsInput" type="text" placeholder="JavaScript, React, Node.js, Python, UI/UX Design, Project Management">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Section: Projects -->
+                            <div class="cv-section-card">
+                                <div class="cv-section-head">
+                                    <span class="head-title">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                        <span data-i18n="cvSecProjects">Projects</span>
+                                    </span>
+                                    <span class="toggle-icon">&blacktriangledown;</span>
+                                </div>
+                                <div class="cv-section-body">
+                                    <div id="cvProjectsList" style="display:flex; flex-direction:column; gap:10px;"></div>
+                                    <button class="cv-add-item-btn" id="cvAddProjBtn" type="button">
+                                        <span>+</span> <span data-i18n="cvAddProject">Add Project</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <!-- Right: Live CV Preview -->
+                        <div class="cv-preview-container">
+                            <span class="doc-preview-label" data-i18n="cvLivePreview">LIVE RESUME PREVIEW</span>
+                            <div class="cv-preview-sheet cv-theme-modern" id="cvPreviewSheet">
+                                <!-- Dynamically populated by JS renderCV() -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Standard Image Options -->
+                <div class="options hidden" id="options">
+                    <div class="field" id="qualityField">
+                        <label for="quality" data-i18n="qualityLabel">Output quality</label>
+                        <div class="range">
+                            <input id="quality" type="range" min="0.2" max="1" value="0.75" step="0.05">
+                            <span id="qualityValue">75%</span>
+                        </div>
+                        <small data-i18n="qualityHelp">Lower quality reduces image file size with minimal visual difference.</small>
+                    </div>
+
+                    <div class="field hidden" id="convertField">
+                        <label for="convertFormat" data-i18n="formatLabel">Output format</label>
+                        <select id="convertFormat">
+                            <option value="image/jpeg">JPG</option>
+                            <option value="image/png">PNG</option>
+                            <option value="image/webp">WebP</option>
+                        </select>
+                        <small data-i18n="convertHelp">Choose standard format for web compatibility or transparency.</small>
+                    </div>
+
+                    <div class="resize-fields" id="resizeField">
+                        <div class="resize-dimension-row">
+                            <div class="field">
+                                <label for="width" data-i18n="widthLabel">Width (px)</label>
+                                <input id="width" type="number" min="1" max="12000" placeholder="1200" inputmode="numeric">
+                            </div>
+                            <div class="field">
+                                <label for="height" data-i18n="heightLabel">Height (px)</label>
+                                <input id="height" type="number" min="1" max="12000" placeholder="800" inputmode="numeric">
+                            </div>
+                        </div>
+                        <button class="ratio-lock" id="ratioLock" type="button" aria-pressed="true" aria-label="Aspect ratio is on" title="Aspect ratio: ON">
+                            <span class="ratio-icon" id="ratioIcon" aria-hidden="true"></span>
+                            <span class="ratio-copy">
+                                <strong data-i18n="aspectRatio">Aspect ratio</strong>
+                                <small data-i18n="aspectRatioDesc">ON keeps proportions &middot; OFF = free size</small>
+                            </span>
+                            <span class="ratio-state" id="ratioState">ON</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Process Button -->
+                <button class="process-btn" id="processBtn" type="button" disabled>
+                    <span id="processText">Merge PDFs</span>
+                    <span class="process-arrow" data-icon="arrowRight" aria-hidden="true"></span>
+                </button>
+
+                <!-- Processing / Loading Banner -->
+                <div class="progress-banner hidden" id="progressBanner" role="status" aria-live="polite">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <strong id="progressTitle">Processing in your browser...</strong>
+                        <small id="progressPercent" style="color:var(--muted); font-weight:700;">Please wait</small>
+                    </div>
+                    <div class="progress-bar-track">
+                        <div class="progress-bar-fill"></div>
+                    </div>
+                </div>
+
+                <!-- Error Banner -->
+                <div class="error-banner hidden" id="errorBanner" role="alert">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                        <span id="errorText">An unexpected error occurred. Please check your files and try again.</span>
+                    </div>
+                    <button id="errorDismissBtn" type="button" style="border:0; background:transparent; color:inherit; font-weight:800; cursor:pointer;">&times;</button>
+                </div>
+
+                <!-- Result Card -->
+                <div class="result hidden" id="result" role="status" aria-live="polite">
+                    <div class="result-icon" id="resultIcon" aria-hidden="true"></div>
+                    <div class="result-copy">
+                        <strong id="resultTitle">تم تحميل الملف بنجاح</strong>
+                        <p id="resultText"></p>
+                    </div>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <button class="save-file-btn" id="saveFileBtn" type="button" title="Save to Saved Files / حفظ في الملفات المحفوظة">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                            <span id="saveFileBtnText" data-i18n="btnSaveFile">Save to Account</span>
+                        </button>
+                        <button class="start-over-btn" id="startOverBtn" type="button">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                            <span data-i18n="startOver">Start Over</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Helpfulness Feedback -->
+                <div class="feedback hidden" id="feedback">
+                    <div id="feedbackAsk">
+                        <span id="feedbackQuestionText" data-i18n="feedbackQuestion">Was this tool helpful?</span>
+                        <div class="feedback-actions">
+                            <button type="button" id="feedbackYes"><span data-i18n="yes">Yes</span></button>
+                            <button type="button" id="feedbackNo"><span data-i18n="notReally">No</span></button>
+                        </div>
+                    </div>
+                    <!-- Note input container (appears when answer is clicked) -->
+                    <div class="hidden" id="feedbackNoteArea" style="margin-top: 10px; display:flex; flex-direction:column; gap:8px;">
+                        <label for="feedbackCommentInput" style="font-size:12px; color:var(--text); font-weight:600;" data-i18n="feedbackNotePrompt">Add a note or suggestion (optional):</label>
+                        <textarea id="feedbackCommentInput" class="text-pdf-textarea" style="min-height:60px; font-size:13px; padding:10px 12px; border-radius:8px;" placeholder="..."></textarea>
+                        <div style="display:flex; justify-content:flex-end; gap:8px; align-items:center;">
+                            <button type="button" class="feedback-action-btn skip-btn" id="feedbackSkipBtn">
+                                <span data-i18n="feedbackSkip">Skip</span>
+                            </button>
+                            <button type="button" class="feedback-action-btn send-btn" id="feedbackSendBtn">
+                                <span data-i18n="feedbackSendMore">Send Note</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="hidden" id="feedbackDone">
+                        <span id="feedbackDoneText" data-i18n="feedbackThanks">Thank you for your feedback!</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Privacy Section -->
+        <section class="privacy" aria-label="Privacy">
+            <div>
+                <span class="privacy-icon" data-icon="shield" aria-hidden="true"></span>
+                <div>
+                    <strong data-i18n="privacyTitle">Your files stay on your device</strong>
+                    <p data-i18n="privacyDesc">FileFlow processes all documents and images locally in your browser. Nothing is uploaded to any cloud server.</p>
+                </div>
+                <span class="privacy-check" id="privacyCheck" data-icon="check" aria-hidden="true"></span>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <span id="footerText">&copy; 2026 FileFlow</span>
+        <span class="footer-links">
+            <button id="footerContact" type="button" data-i18n="navContact">Contact</button>
+            <button id="footerAbout" type="button" data-i18n="navAbout">About</button>
+        </span>
+    </footer>
+</div>
+
+<!-- DEDICATED FULL-SCREEN ADMIN DASHBOARD -->
+<div id="adminDashboard" class="admin-dashboard-fullscreen hidden" role="dialog" aria-modal="true" aria-label="Admin Control Panel">
+    <!-- Top Navigation Bar -->
+    <header class="admin-topbar">
+        <div class="admin-topbar-left">
+            <!-- Prominent Menu Button on the top right (start) -->
+            <button class="admin-menu-toggle-btn" id="adminMobileMenuBtn" type="button" aria-label="Toggle Admin Menu" title="Admin Menu / قائمة التحكم">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+                <span data-i18n="adminNavTitle">القائمة</span>
+            </button>
+
+            <div class="brand">
+                <span class="brand-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                        <path d="M14 3.75v5h5M10 13h6M10 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </span>
+                <span>FileFlow</span>
+            </div>
+            <div class="admin-title-badge">
+                <span class="admin-dot-live"></span>
+                <span data-i18n="adminTitle">لوحة التحكم</span>
+            </div>
+        </div>
+
+        <div class="admin-topbar-right">
+            <div class="admin-desktop-top-actions">
+                <button class="cat-pill" id="adminRefreshBtn" type="button" title="Refresh Live Data">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+                    <span data-i18n="adminRefresh">تحديث البيانات</span>
+                </button>
+
+                <!-- Exit Dashboard Button with Explicit Icon -->
+                <button class="admin-exit-btn" id="adminExitBtn" type="button" title="Exit Dashboard" aria-label="Exit Dashboard">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 12H5M12 19l-7-7 7-7"/>
+                    </svg>
+                    <span data-i18n="adminExit">العودة للأدوات</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Admin Mobile Drawer Backdrop & Menu -->
+    <div class="mobile-drawer-backdrop admin-drawer-backdrop hidden" id="adminDrawerBackdrop"></div>
+    <div class="mobile-drawer admin-mobile-drawer hidden" id="adminMobileDrawer">
+        <div class="drawer-header">
+            <div class="brand">
+                <span class="brand-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none"><path d="M7 3.75h7.2L19 8.55v11.7H7V3.75Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.75v5h5M10 13h6M10 16h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span data-i18n="adminTitle">لوحة التحكم</span>
+            </div>
+            <button class="drawer-close" id="adminDrawerClose" type="button" aria-label="Close menu">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+        <div class="drawer-nav">
+            <button class="admin-menu-item active" data-admin-tab="overview" type="button">
+                <span class="admin-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+                </span>
+                <div class="admin-menu-text">
+                    <strong data-i18n="tabOverview">لوحة التحكم</strong>
+                    <small data-i18n="tabOverviewSub">الاستخدام المباشر والأدوات</small>
+                </div>
+            </button>
+
+            <button class="admin-menu-item" data-admin-tab="users" type="button">
+                <span class="admin-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                </span>
+                <div class="admin-menu-text">
+                    <strong data-i18n="tabUsers">المستخدمين</strong>
+                    <small data-i18n="tabUsersSub">الحسابات المسجلة</small>
+                </div>
+            </button>
+
+            <button class="admin-menu-item" data-admin-tab="feedback" type="button">
+                <span class="admin-menu-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <div class="admin-menu-text">
+                    <strong data-i18n="tabFeedback">آراء المستخدمين</strong>
+                    <small data-i18n="tabFeedbackSub">التقييمات والملاحظات</small>
+                </div>
+            </button>
+
+            <div class="admin-nav-actions">
+                <button class="admin-menu-item admin-action-item" id="adminDrawerRefreshBtn" type="button">
+                    <span class="admin-menu-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+                    </span>
+                    <div class="admin-menu-text">
+                        <strong data-i18n="adminRefresh">تحديث البيانات</strong>
+                    </div>
+                </button>
+
+                <button class="admin-menu-item admin-action-item admin-exit-item" id="adminDrawerExitBtn" type="button">
+                    <span class="admin-menu-icon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                    </span>
+                    <div class="admin-menu-text">
+                        <strong data-i18n="adminExit">العودة للأدوات</strong>
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Dashboard Main Layout (Sidebar Menu on Right, Content on Left) -->
+    <div class="admin-body-layout">
+        <!-- Right Sidebar (Vertical Menu from Top to Bottom) -->
+        <aside class="admin-sidebar" aria-label="Admin Navigation Menu">
+            <div class="admin-sidebar-header">
+                <span data-i18n="adminNavTitle">قائمة التحكم</span>
+                <button class="drawer-close-btn" id="adminSidebarCloseXBtn" type="button" aria-label="Close admin dashboard" title="Exit" style="width:28px; height:28px; border-radius:8px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <nav class="admin-nav-menu">
+                <div class="admin-nav-tabs">
+                    <button class="admin-menu-item active" data-admin-tab="overview" type="button">
+                        <span class="admin-menu-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+                        </span>
+                        <div class="admin-menu-text">
+                            <strong data-i18n="tabOverview">لوحة التحكم</strong>
+                            <small data-i18n="tabOverviewSub">الاستخدام المباشر والأدوات</small>
+                        </div>
+                    </button>
+
+                    <button class="admin-menu-item" data-admin-tab="users" type="button">
+                        <span class="admin-menu-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        </span>
+                        <div class="admin-menu-text">
+                            <strong data-i18n="tabUsers">المستخدمين</strong>
+                            <small data-i18n="tabUsersSub">الحسابات المسجلة</small>
+                        </div>
+                    </button>
+
+                    <button class="admin-menu-item" data-admin-tab="feedback" type="button">
+                        <span class="admin-menu-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        </span>
+                        <div class="admin-menu-text">
+                            <strong data-i18n="tabFeedback">آراء المستخدمين</strong>
+                            <small data-i18n="tabFeedbackSub">التقييمات والملاحظات</small>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Refresh and Exit Items in the vertical list with clear separation -->
+                <div class="admin-nav-actions">
+                    <button class="admin-menu-item admin-action-item" id="adminSidebarRefreshBtn" type="button">
+                        <span class="admin-menu-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+                        </span>
+                        <div class="admin-menu-text">
+                            <strong data-i18n="adminRefresh">تحديث البيانات</strong>
+                        </div>
+                    </button>
+
+                    <button class="admin-menu-item admin-action-item admin-exit-item" id="adminSidebarExitBtn" type="button">
+                        <span class="admin-menu-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+                        </span>
+                        <div class="admin-menu-text">
+                            <strong data-i18n="adminExit">العودة للأدوات</strong>
+                        </div>
+                    </button>
+                </div>
+            </nav>
+        </aside>
+
+        <!-- Left Content Area (Displays selected menu content) -->
+        <main class="admin-content-area" id="adminContentArea">
+            <!-- 1. OVERVIEW TAB -->
+            <section class="admin-panel active" id="adminPanelOverview">
+                <div class="admin-panel-header">
+                    <div>
+                        <h2 data-i18n="tabOverview">Control Panel</h2>
+                        <p data-i18n="overviewDesc">Real-time usage counters and active tool performance.</p>
+                    </div>
+                </div>
+
+                <!-- Real Stat Summary Cards -->
+                <div class="admin-stats-grid">
+                    <div class="admin-stat-card">
+                        <span class="admin-stat-label" data-i18n="statTotalRuns">Total Operations</span>
+                        <span class="admin-stat-val" id="adminTotalRuns">0</span>
+                        <span class="admin-stat-sub" id="adminSuccessRate">100% success rate</span>
+                    </div>
+                    <div class="admin-stat-card">
+                        <span class="admin-stat-label" data-i18n="tabUsers">Users</span>
+                        <span class="admin-stat-val" id="adminTotalUsers">1</span>
+                        <span class="admin-stat-sub" data-i18n="realAccountsOnly">Authenticated accounts</span>
+                    </div>
+                    <div class="admin-stat-card">
+                        <span class="admin-stat-label" data-i18n="statTopTool">Most Used Tool</span>
+                        <span class="admin-stat-val" id="adminTopTool" style="font-size:17px; text-transform:capitalize;">-</span>
+                        <span class="admin-stat-sub" id="adminTopToolCount">0 operations</span>
+                    </div>
+                </div>
+
+                <!-- Tool Usage Bars -->
+                <div class="admin-card-section" style="margin-top:20px;">
+                    <div class="admin-card-header">
+                        <h3 data-i18n="toolUsageDistribution">Tool Usage Distribution</h3>
+                    </div>
+                    <div id="adminToolBars" style="display:flex; flex-direction:column; gap:8px; margin-top:14px;"></div>
+                </div>
+            </section>
+
+            <!-- 2. USERS TAB -->
+            <section class="admin-panel hidden" id="adminPanelUsers">
+                <div class="admin-panel-header">
+                    <div>
+                        <h2 data-i18n="tabUsers">Users</h2>
+                        <p data-i18n="tabUsersSub">All authenticated user accounts and real-time login logs in the database.</p>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="thName">Name</th>
+                                <th data-i18n="thEmail">Email</th>
+                                <th data-i18n="thRole">Role</th>
+                                <th data-i18n="thLastLogin">Last Login</th>
+                                <th data-i18n="thDate">Joined Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminUsersTableBody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 3. FEEDBACK TAB -->
+            <section class="admin-panel hidden" id="adminPanelFeedback">
+                <div class="admin-panel-header">
+                    <div>
+                        <h2 data-i18n="tabFeedback">User Feedback</h2>
+                        <p data-i18n="tabFeedbackSub">Real user helpfulness votes, tools, and added notes.</p>
+                    </div>
+                </div>
+                <div class="admin-table-wrap">
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n="thRating">Rating</th>
+                                <th data-i18n="thUser">User / Email</th>
+                                <th data-i18n="thTool">Tool</th>
+                                <th data-i18n="thComment">Note / Comment</th>
+                                <th data-i18n="thDate">Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminFeedbackTableBody"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- 2.5 Saved Files Modal -->
+<div class="modal hidden" id="savedFilesModal">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="savedFilesTitle" style="max-width:560px;">
+        <button class="modal-close" type="button" aria-label="Close dialog" data-close-modal>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <span class="section-label" data-i18n="navSavedFiles">SAVED FILES</span>
+        <h2 id="savedFilesTitle" data-i18n="savedFilesHead">Your Saved Files</h2>
+        <p data-i18n="savedFilesSub">Files and documents you saved to your account from FileFlow tools.</p>
+
+        <div id="savedFilesList" style="margin-top:16px; display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto; padding:2px;">
+            <!-- Files populated dynamically via script.js -->
+        </div>
+
+        <div id="savedFilesEmpty" class="admin-empty-state hidden" style="padding:28px 14px;">
+            <div class="admin-empty-icon">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+            </div>
+            <strong data-i18n="noSavedFiles">No saved files yet</strong>
+            <span style="font-size:11px; color:var(--muted);" data-i18n="noSavedFilesSub">Use any tool and click "Save to Account" to store your results here.</span>
+        </div>
+    </div>
+</div>
+
+<!-- 2.6 File Preview Modal -->
+<div class="modal hidden" id="filePreviewModal">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle" style="max-width:760px; width:92vw;">
+        <button class="modal-close" type="button" aria-label="Close preview" data-close-modal>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; padding-right:32px;">
+            <div>
+                <span class="section-label" data-i18n="previewTitle">FILE PREVIEW</span>
+                <h2 id="previewFileName" style="font-size:16px; margin:2px 0 0; word-break:break-word;">file.pdf</h2>
+                <p id="previewFileMeta" style="font-size:12px; color:var(--muted); margin:0;">PDF · 1.2 MB</p>
+            </div>
+            <a id="previewDownloadBtn" href="#" download="" class="cat-pill" style="padding:7px 16px; font-size:12px; font-weight:800; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                <span>⬇</span> <span data-i18n="download">Download</span>
+            </a>
+        </div>
+        <div id="filePreviewContent" style="width:100%; min-height:300px; max-height:600px; overflow:auto; display:flex; align-items:center; justify-content:center; background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:10px;">
+            <!-- Rendered dynamic preview: iframe for PDF, img for images -->
+        </div>
+    </div>
+</div>
+
+<!-- 3. About Modal -->
+<div class="modal hidden" id="aboutModal">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+        <button class="modal-close" type="button" aria-label="Close about dialog" data-close-modal>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+        <span class="section-label" data-i18n="sectionAbout">ABOUT</span>
+        <h2 id="aboutTitle" data-i18n="aboutHead">Simple &middot; Private &middot; Useful</h2>
+        <p data-i18n="aboutBody">FileFlow is a modern suite of everyday file utilities for merging, splitting, converting, compressing, text-to-PDF formatting, and professional resume building right in your browser.</p>
+        <div class="modal-note">
+            <span data-icon="lock" aria-hidden="true"></span>
+            <span data-i18n="aboutNote">Files are processed directly on your device, ensuring complete privacy with zero server uploads.</span>
+        </div>
+        <p class="modal-sub" data-i18n="aboutFooter">Fast, private, and always available offline &middot; Built for modern productivity.</p>
+    </div>
+</div>
+
+<!-- 4. Contact Modal (Direct to Gmail) -->
+<div class="modal hidden" id="contactModal">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="contactTitle">
+        <button class="modal-close" type="button" aria-label="Close contact dialog" data-close-modal>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+        <span class="section-label" data-i18n="sectionContact">CONTACT</span>
+        <h2 id="contactTitle" data-i18n="contactHead">Get in Touch</h2>
+        <p data-i18n="contactSub">Have a suggestion, bug report, or feature request? Send a direct message to our inbox.</p>
+        
+        <form id="contactForm" style="margin-top: 16px; display:flex; flex-direction:column; gap:10px;">
+            <div class="field">
+                <label for="contactNameInput" data-i18n="contactName">Your Name</label>
+                <input id="contactNameInput" type="text" placeholder="Full Name" required>
+            </div>
+            <div class="field">
+                <label for="contactEmailInput" data-i18n="contactEmail">Your Email</label>
+                <input id="contactEmailInput" type="email" placeholder="name@example.com" required>
+            </div>
+            <div class="field">
+                <label for="contactSubjectInput" data-i18n="contactSubject">Subject</label>
+                <input id="contactSubjectInput" type="text" placeholder="Subject..." required>
+            </div>
+            <div class="field">
+                <label for="contactMsgInput" data-i18n="contactMessage">Message</label>
+                <textarea id="contactMsgInput" class="text-pdf-textarea" style="min-height:80px;" placeholder="Write your message here..." required></textarea>
+            </div>
+            <button class="browse-btn" id="contactSubmitBtn" type="submit" style="width:100%; justify-content:center;">
+                <span data-i18n="contactSend">Send Message via Gmail</span>
+            </button>
+            <div class="status-line hidden" id="contactStatusLine">
+                <span class="status-dot"></span>
+                <span id="contactStatusText">Opening Gmail...</span>
+            </div>
+        </form>
+
+        <a class="contact-email-btn" id="contactEmailLink" href="https://mail.google.com/mail/?view=cm&fs=1&tf=1&to=growzino@gmail.com" target="_blank" rel="noopener noreferrer" aria-label="Open Gmail compose window" style="margin-top:12px;">
+            <span class="contact-email-icon" data-icon="mail" aria-hidden="true"></span>
+            <span data-i18n="contactDirectEmail">Open Direct in Gmail</span>
+            <span class="contact-email-arrow" data-icon="arrowUpRight" aria-hidden="true"></span>
+        </a>
+    </div>
+</div>
+
+<!-- 5. User Profile Settings Modal (Change Name Only) -->
+<div class="modal hidden" id="profileModal">
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+        <button class="modal-close" type="button" aria-label="Close profile dialog" data-close-modal>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+        <span class="section-label" data-i18n="sectionProfile">ACCOUNT SETTINGS</span>
+        <h2 id="profileTitle" data-i18n="profileHead">Profile Settings</h2>
+        <p data-i18n="profileSub">Update your personal account display name.</p>
+        
+        <div style="display:flex; align-items:center; gap:16px; margin: 18px 0 10px; padding: 14px; background: var(--soft); border-radius: 14px; border: 1px solid var(--border);">
+            <div class="user-avatar" id="modalUserAvatar" style="width:46px; height:46px; font-size:18px; border-radius:50%; background:var(--accent); color:var(--bg); display:grid; place-items:center; font-weight:800;">U</div>
+            <div>
+                <strong id="modalUserNamePreview" style="font-size:15px; display:block;">User</strong>
+                <small id="modalUserEmailPreview" style="color:var(--muted); font-size:12px;">user@example.com</small>
+            </div>
+        </div>
+
+        <form id="profileForm" style="margin-top: 12px; display:flex; flex-direction:column; gap:14px;">
+            <div class="field">
+                <label for="profileNameInput" data-i18n="contactName">Full Name</label>
+                <input id="profileNameInput" type="text" placeholder="Your Name" required>
+            </div>
+            <div class="field">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                    <label for="profileEmailInput" style="margin-bottom:0;" data-i18n="authEmail">Email Address</label>
+                    <span style="font-size:11px; color:var(--muted); font-weight:700;" data-i18n="emailLocked">Fixed (Cannot be changed)</span>
+                </div>
+                <div style="position:relative;">
+                    <input id="profileEmailInput" type="email" disabled style="background:var(--soft); cursor:not-allowed; opacity:0.75; padding-inline-start:34px;">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="position:absolute; inset-inline-start:12px; top:50%; transform:translateY(-50%); color:var(--muted);"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </div>
+            </div>
+            
+            <button class="browse-btn" id="profileSaveBtn" type="submit" style="width:100%; justify-content:center; margin-top:6px;">
+                <span data-i18n="profileSave">Save Name</span>
+            </button>
+            <div class="status-line hidden" id="profileStatusLine">
+                <span class="status-dot"></span>
+                <span id="profileStatusText">Profile updated successfully!</span>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="script.js"></script>
+<script>
+    // Cache-first shell for deployed HTTPS/static-hosted versions.
+    if ("serviceWorker" in navigator && location.protocol !== "file:") {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
+    }
+</script>
+</body>
+</html>

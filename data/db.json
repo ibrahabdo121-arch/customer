@@ -1,0 +1,24 @@
+{
+  "visitors": 7,
+  "users": [
+    {
+      "id": "admin-1",
+      "email": "growzino@gmail.com",
+      "name": "Admin",
+      "role": "admin",
+      "createdAt": "2026-08-16T15:03:39.339Z",
+      "lastLogin": "2026-08-16T15:03:39.340Z"
+    }
+  ],
+  "analytics": {
+    "toolRuns": {},
+    "toolSuccess": {},
+    "toolFailure": {},
+    "totalRuns": 0
+  },
+  "feedback": [],
+  "contacts": [],
+  "errors": [],
+  "userCVs": {},
+  "savedFiles": {}
+}

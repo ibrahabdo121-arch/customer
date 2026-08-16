@@ -1,0 +1,8 @@
+{
+  "name": "FileFlow",
+  "description": "Simple, private file tools that run locally in your browser to merge or split PDFs, convert images, compress, resize, format text into PDF, and build professional resumes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

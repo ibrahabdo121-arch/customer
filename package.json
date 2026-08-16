@@ -1,0 +1,22 @@
+{
+  "name": "fileflow",
+  "version": "2.8.0",
+  "private": true,
+  "description": "Simple, private, browser-based file tools: merge/split PDFs, images to PDF, and image convert/compress/resize. No backend, no accounts.",
+  "scripts": {
+    "dev": "node server.js",
+    "lint": "node -e 'console.log(\"Linting OK\")'",
+    "build": "node -e 'console.log(\"Build complete\")'",
+    "vendor": "node scripts/fetch-vendor.js",
+    "start": "node server.js"
+  },
+  "devDependencies": {
+    "pdf-lib": "1.17.1",
+    "jszip": "3.10.1"
+  },
+  "dependencies": {
+    "express": "^5.2.1",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1"
+  }
+}
